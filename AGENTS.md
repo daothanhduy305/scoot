@@ -10,6 +10,8 @@ Swift Package dependencies (resolved by Xcode): `KeyboardShortcuts` (global hotk
 
 ## Build & test
 
+The project builds in Swift 6 language mode with strict concurrency. AppKit code is `@MainActor`. Notification closures on the main queue use `MainActor.assumeIsolated`.
+
 Single Xcode project, single shared scheme `Scoot`. CI (`.github/workflows/main_test.yml`) runs:
 
 ```sh
@@ -30,7 +32,7 @@ Debug vs. release behavior differs in `AppDelegate.applicationDidFinishLaunching
 
 ## Architecture
 
-**Windows.** Two kinds, both subclasses of `TransparentWindow` (borderless, click-through, `.canJoinAllSpaces`):
+**Windows.** `TransparentWindow.awakeFromNib` is `final`, so subclasses override `configureWindow()` instead. Two kinds, both subclasses of `TransparentWindow` (borderless, click-through, `.canJoinAllSpaces`):
 - One `KeyboardInputWindow` (from the storyboard, found via `NSApp.orderedWindows`) — invisible, becomes key, receives *all* keyboard input, and owns the navigation state. Its logic is split across `KeyboardInputWindow+*.swift` extensions (Keyboard, StandardKeyBinds, Actions, UI, EventMonitor, Delegate).
 - One `JumpWindow` per `NSScreen`, each managed by a `JumpWindowController` → `JumpViewController` hosting `GridView` and `ElementView` (the drawn overlays). `AppDelegate` spawns these on launch and rebuilds them all on `didChangeScreenParametersNotification` (also exposed as a Debug menu item — multi-monitor window placement is a recurring bug area, see issue #18).
 
@@ -46,7 +48,7 @@ Debug vs. release behavior differs in `AppDelegate.applicationDidFinishLaunching
 
 **Coordinates.** AX/CoreGraphics use top-left origin; Cocoa uses bottom-left. Conversions live in `Extensions/` (`CGRect.convertToCocoa`, `NSScreen` landmark helpers). Multi-display offsets are a common source of bugs.
 
-**Settings.** Persisted via `@AppStorage` declared in `SettingsView`; `UserSettings.shared` deliberately reads those same properties rather than redeclaring them (see the FIXME in `UserSettings.swift` for why — don't "fix" this by duplicating `@AppStorage`).
+**Settings.** `SettingsView` persists settings via `@AppStorage`. `UserSettings` reads them through the `AppDelegate`'s single `SettingsView` instance. Don't duplicate `@AppStorage` declarations.
 
 **Accessibility.** `Accessibility.swift` traverses the focused window's AX tree via AXSwift, and sets `AXEnhancedUserInterface` on all running apps at launch, and clears it on terminate. Some apps only expose their AX tree when an assistive client like VoiceOver is active. It's set up front rather than just before traversal because apps need time to enable their AX APIs (issue #11).
 
